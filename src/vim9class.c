@@ -2086,12 +2086,14 @@ ex_class(exarg_T *eap)
 	else
 	    semsg(_(e_interface_name_must_start_with_uppercase_letter_str),
 									  arg);
+	skip_class_body(eap);
 	return;
     }
     char_u *name_end = find_name_end(arg, NULL, NULL, FNE_CHECK_START);
     if (!IS_WHITE_OR_NUL(*name_end))
     {
 	semsg(_(e_white_space_required_after_name_str), arg);
+	skip_class_body(eap);
 	return;
     }
     char_u *name_start = arg;
@@ -2199,6 +2201,7 @@ ex_class(exarg_T *eap)
 early_ret:
 	    vim_free(extends);
 	    ga_clear_strings(&ga_impl);
+	    skip_class_body(eap);
 	    return;
 	}
     }
@@ -2261,7 +2264,11 @@ early_ret:
     SOURCING_LNUM = start_lnum;
     int rc = set_var_const(cl->class_name.string, 0, NULL, &tv, FALSE, 0, 0);
     if (rc == FAIL)
+    {
+	// Don't execute the body as commands.
+	skip_class_body(eap);
 	goto cleanup;
+    }
 
     if (is_enum)
     {
@@ -3931,14 +3938,30 @@ class_get_selfrefs(class_T *cl)
 {
     int		self_refs = 0;
     typval_T	*tv;
+    int		values_idx = -1;
+
+    // The enum values before the "values" class variable are also
+    // referenced from that List, but only when it was created.
+    if (IS_ENUM(cl))
+    {
+	for (int i = 0; i < cl->class_class_member_count; ++i)
+	{
+	    if (cl->class_members_tv[i].v_type == VAR_LIST
+		    && STRCMP(cl->class_class_members[i].ocm_name.string,
+							      "values") == 0)
+	    {
+		values_idx = i;
+		break;
+	    }
+	}
+    }
 
     for (int i = 0; i < cl->class_class_member_count; ++i)
     {
 	tv = &cl->class_members_tv[i];
 	if (tv->v_type == VAR_OBJECT && tv->vval.v_object != NULL
 		&& tv->vval.v_object->obj_class == cl
-		&& (tv->vval.v_object->obj_refcount == 1
-		    || (IS_ENUM(cl) && tv->vval.v_object->obj_refcount == 2)))
+		&& tv->vval.v_object->obj_refcount == (i < values_idx ? 2 : 1))
 	    self_refs++;
     }
 

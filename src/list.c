@@ -1047,7 +1047,7 @@ list_flatten(list_T *list, listitem_T *first, long maxitems, long maxdepth)
 	    if (maxdepth > 0)
 		list_flatten(list, item->li_prev == NULL
 				     ? list->lv_first : item->li_prev->li_next,
-				itemlist->lv_len, maxdepth - 1);
+				list_len(itemlist), maxdepth - 1);
 	    clear_tv(&item->li_tv);
 	    list_free_item(list, item);
 	}
@@ -2200,7 +2200,7 @@ item_compare(const void *s1, const void *s2)
 
 	res = n1 == n2 ? 0 : n1 > n2 ? 1 : -1;
 	if (res == 0 && !sortinfo->item_compare_keep_zero)
-	    res = si1->idx > si2->idx ? 1 : -1;
+	    res = si1->idx == si2->idx ? 0 : si1->idx > si2->idx ? 1 : -1;
 	return res;
     }
 
@@ -2247,7 +2247,7 @@ item_compare(const void *s1, const void *s2)
     // When the result would be zero, compare the item indexes.  Makes the
     // sort stable.
     if (res == 0 && !sortinfo->item_compare_keep_zero)
-	res = si1->idx > si2->idx ? 1 : -1;
+	res = si1->idx == si2->idx ? 0 : si1->idx > si2->idx ? 1 : -1;
 
     vim_free(tofree1);
     vim_free(tofree2);
@@ -2308,7 +2308,7 @@ item_compare2(const void *s1, const void *s2)
     // When the result would be zero, compare the pointers themselves.  Makes
     // the sort stable.
     if (res == 0 && !sortinfo->item_compare_keep_zero)
-	res = si1->idx > si2->idx ? 1 : -1;
+	res = si1->idx == si2->idx ? 0 : si1->idx > si2->idx ? 1 : -1;
 
     return res;
 }
@@ -2468,6 +2468,8 @@ do_uniq(list_T *l, sortinfo_T *info)
 	    else
 		l->lv_u.mat.lv_last = ptrs[i].item;
 	    list_fix_watch(l, li);
+	    // The cached index item may be freed or have moved.
+	    l->lv_u.mat.lv_idx_item = NULL;
 	    listitem_free(l, li);
 	    l->lv_len--;
 	}

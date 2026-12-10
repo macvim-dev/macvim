@@ -39,7 +39,8 @@ func Test_client_server()
   endif
   call Check_X11_Connection()
 
-  let name = 'XVIMTEST'
+  " The gvim and vim tests may run in parallel.
+  let name = 'XVIMTEST' .. getpid()
   let cmd .= ' --servername ' . name
   let job = job_start(cmd, {'stoponexit': 'kill', 'out_io': 'null'})
   call WaitForAssert({-> assert_equal("run", job_status(job))})
@@ -51,7 +52,7 @@ func Test_client_server()
   if !has('win32')
     if RunVim([], [], '--serverlist >Xtest_serverlist')
       let lines = readfile('Xtest_serverlist')
-      call assert_true(index(lines, 'XVIMTEST') >= 0)
+      call assert_true(index(lines, name) >= 0)
     endif
     call delete('Xtest_serverlist')
   endif
@@ -388,8 +389,8 @@ func Test_client_server_socketserver_unsafe_dir()
   CheckFeature socketserver
   CheckNotMSWindows
 
-  let save_tmpdir = $TMPDIR
-  let save_xdg = $XDG_RUNTIME_DIR
+  let save_tmpdir = getenv('TMPDIR')
+  let save_xdg = getenv('XDG_RUNTIME_DIR')
   unlet $XDG_RUNTIME_DIR
   let $TMPDIR = getcwd() .. '/Xsockdir'
   let dir = $TMPDIR .. '/vim-' .. system('id -u')->trim()
@@ -418,8 +419,8 @@ func Test_client_server_socketserver_unsafe_dir()
   call assert_equal([dir .. '/XSOCK', 'rwx------'], readfile('Xsockout'))
 
   call delete('Xsockout')
-  let $TMPDIR = save_tmpdir
-  let $XDG_RUNTIME_DIR = save_xdg
+  call setenv('TMPDIR', save_tmpdir)
+  call setenv('XDG_RUNTIME_DIR', save_xdg)
 endfunc
 
 " Test if "channel:" prefix works correctly to use channel address for

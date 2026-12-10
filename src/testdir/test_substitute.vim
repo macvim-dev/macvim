@@ -494,7 +494,16 @@ func Test_substitute_partial()
 
   " 20 arguments plus one is too many
   let Replacer = function('SubReplacer20', repeat(['foo'], 20))
-  call assert_fails("call substitute('123', '2', Replacer, 'g')", 'E118:')
+  call assert_fails("call substitute('123', '2', Replacer, 'g')",
+        \ 'E118: Too many arguments for function: SubReplacer20')
+endfunc
+
+" Using a null Funcref for the substitute expression crashed.
+func Test_substitute_null_funcref()
+  call assert_fails('call substitute("a", "a", test_null_function(), "")', 'E1192:')
+  call assert_fails('call substitute("a", "a", test_null_partial(), "")', 'E1192:')
+  call assert_fails("vim9cmd substitute('a', 'a', null_function, '')", 'E1192:')
+  call assert_fails("vim9cmd substitute('a', 'a', null_partial, '')", 'E1192:')
 endfunc
 
 func Test_substitute_float()

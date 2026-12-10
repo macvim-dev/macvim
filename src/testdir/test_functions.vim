@@ -1092,24 +1092,32 @@ func Test_append()
   " Using $ instead of '$' must give an error
   call assert_fails("call append($, 'foobar')", 'E116:')
 
-  call assert_fails("call append({}, '')", ['E728:', 'E728:'])
+  let ret = 0
+  call assert_fails("let ret = append({}, '')", ['E728:', 'E728:'])
+  call assert_equal(1, ret)
 endfunc
 
 " Test for setline()
 func Test_setline()
   new
-  call setline(0, ["foo"])
-  call setline(0, [])
-  call setline(0, test_null_list())
-  call setline(1, ["bar"])
-  call setline(1, [])
-  call setline(1, test_null_list())
-  call setline(2, [])
-  call setline(2, test_null_list())
-  call setline(3, [])
-  call setline(3, test_null_list())
-  call setline(2, ["baz"])
+  " 0 is not a valid line number, so setline() returns 1
+  call assert_equal(1, setline(0, ["foo"]))
+  call assert_equal(1, setline(0, []))
+  call assert_equal(1, setline(0, test_null_list()))
+
+  call assert_equal(0, setline(1, ["bar"]))
+  call assert_equal(0, setline(1, []))
+  call assert_equal(0, setline(1, test_null_list()))
+  call assert_equal(0, setline(2, []))
+  call assert_equal(0, setline(2, test_null_list()))
+  call assert_equal(0, setline(3, []))
+  call assert_equal(0, setline(3, test_null_list()))
+  call assert_equal(0, setline(2, ["baz"]))
   call assert_equal(['bar', 'baz'], getline(1, '$'))
+
+  let ret = 0
+  call assert_fails("let ret = setline({}, '')", ['E728:', 'E728:'])
+  call assert_equal(1, ret)
   bw!
 endfunc
 
@@ -3793,6 +3801,22 @@ func Test_readdirex_owner()
     call assert_equal(e.name =~# '^file[03]$' ? other_owner : owner,
 	  \ [e.user, e.group], e.name)
   endfor
+endfunc
+
+func Test_readdir_long_path()
+  " A very long path used to overflow a buffer on MS-Windows; the overflow is
+  " only detected with ASan or valgrind.
+  let longpath = repeat('a', 1100)
+  call assert_fails('call readdir(longpath)', 'E484:')
+  call assert_fails('call readdirex(longpath)', 'E484:')
+
+  " A trailing path separator still works.
+  call mkdir('Xlongpathdir', 'R')
+  call writefile([], 'Xlongpathdir/foo.txt')
+  call assert_equal(['foo.txt'], readdir('Xlongpathdir/'))
+  if has('win32')
+    call assert_equal(['foo.txt'], readdir('Xlongpathdir\'))
+  endif
 endfunc
 
 func Test_readdirex_sort()

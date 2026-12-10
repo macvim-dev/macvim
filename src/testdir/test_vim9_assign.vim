@@ -2147,6 +2147,34 @@ def Test_assign_lambda()
   v9.CheckDefAndScriptFailure(lines, 'E1051:')
 enddef
 
+" The type of a script variable may contain the type of a lambda, which is
+" freed with the lambda.  Using freed memory is only detected with ASan or
+" valgrind.
+def Test_assign_lambda_in_container()
+  var lines =<< trim END
+    vim9script
+    var l = [(x) => x .. 'a']
+    l = []
+    l = [(x) => x .. 'b']
+    assert_equal('cb', l[0]('c'))
+    var d = {a: (x) => x .. 'a'}
+    d = {}
+    var t = ((x) => x .. 'a', 1)
+    t = ((y) => y .. 'b', 2)
+    var n = [[(x) => {
+      return x .. 'a'
+    }]]
+    n = []
+    def g:LambdaFoo(x: any): string
+      return x .. 'a'
+    enddef
+    var f = [g:LambdaFoo]
+    delfunction g:LambdaFoo
+    f = []
+  END
+  v9.CheckSourceSuccess(lines)
+enddef
+
 def Test_assign_funcref_args()
   # unspecified arguments match everything, including varargs
   var lines =<< trim END
@@ -3231,7 +3259,7 @@ def Test_script_funcref_case()
   lines =<< trim END
       var len = (s: string): number => len(s) + 1
   END
-  v9.CheckDefAndScriptFailure(lines, 'E704:')
+  v9.CheckDefAndScriptFailure(lines, 'E704: Funcref variable name must start with a capital: len')
 
   lines =<< trim END
       vim9script
@@ -3244,7 +3272,7 @@ def Test_script_funcref_case()
       vim9script
       var len = (s: string): number => len(s) + 1
   END
-  v9.CheckScriptFailure(lines, 'E704:')
+  v9.CheckScriptFailure(lines, 'E704: Funcref variable name must start with a capital: len')
 enddef
 
 def Test_script_funcref_runtime_type_check()

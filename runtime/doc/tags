@@ -3491,8 +3491,10 @@ $quote	eval.txt	/*$quote*
 :star-compatible	repeat.txt	/*:star-compatible*
 :star-visual-range	cmdline.txt	/*:star-visual-range*
 :start	insert.txt	/*:start*
+:startg	insert.txt	/*:startg*
 :startgreplace	insert.txt	/*:startgreplace*
 :startinsert	insert.txt	/*:startinsert*
+:startr	insert.txt	/*:startr*
 :startreplace	insert.txt	/*:startreplace*
 :static	vim9class.txt	/*:static*
 :stj	tagsrch.txt	/*:stj*
@@ -7324,8 +7326,10 @@ end-of-file	pattern.txt	/*end-of-file*
 enlightened-terminal	syntax.txt	/*enlightened-terminal*
 enum	vim9class.txt	/*enum*
 enum-constructor	vim9class.txt	/*enum-constructor*
+enum-export	vim9class.txt	/*enum-export*
 enum-name	vim9class.txt	/*enum-name*
 enum-ordinal	vim9class.txt	/*enum-ordinal*
+enum-type	vim9class.txt	/*enum-type*
 enum-values	vim9class.txt	/*enum-values*
 enumvalue	vim9class.txt	/*enumvalue*
 environ()	builtin.txt	/*environ()*
@@ -7377,6 +7381,7 @@ ex	starting.txt	/*ex*
 ex-cmd-index	index.txt	/*ex-cmd-index*
 ex-edit-index	index.txt	/*ex-edit-index*
 ex-flags	cmdline.txt	/*ex-flags*
+ex-text-input	insert.txt	/*ex-text-input*
 ex:	options.txt	/*ex:*
 except-autocmd	eval.txt	/*except-autocmd*
 except-autocmd-Cmd	eval.txt	/*except-autocmd-Cmd*
@@ -12190,6 +12195,7 @@ x	change.txt	/*x*
 x-input-method	mbyte.txt	/*x-input-method*
 x-resources	version5.txt	/*x-resources*
 x11-clientserver	remote.txt	/*x11-clientserver*
+x11-clientserver-gtk4	remote.txt	/*x11-clientserver-gtk4*
 x11-cut-buffer	gui_x11.txt	/*x11-cut-buffer*
 x11-selection	gui_x11.txt	/*x11-selection*
 xattr	editing.txt	/*xattr*

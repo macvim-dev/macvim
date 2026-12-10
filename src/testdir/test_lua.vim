@@ -493,6 +493,30 @@ func Test_lua_list_table()
   call assert_fails('lua vim.list(true)', '[string "vim chunk"]:1: table expected, got boolean')
 endfunc
 
+" Test for an enum value and the enum values List in Lua
+func Test_lua_enum()
+  let lines =<< trim END
+    vim9script
+    enum Color
+      Red, Green
+    endenum
+    g:Xenum_red = Color.Red
+    g:Xenum_values = Color.values
+  END
+  call writefile(lines, 'Xenum.vim', 'D')
+  source Xenum.vim
+  " an enum value cannot be converted, it becomes nil
+  call assert_equal('nil', luaeval('tostring(vim.eval("g:Xenum_red"))'))
+  call assert_equal('nil', luaeval('tostring(vim.eval("g:Xenum_values")[0])'))
+  " the List of enum values is locked
+  call assert_fails('lua vim.eval("g:Xenum_values"):add(1)', 'list is locked')
+  call assert_fails('lua vim.eval("g:Xenum_values"):insert(1)', 'list is locked')
+  call assert_fails('lua vim.eval("g:Xenum_values")[0] = nil', 'list is locked')
+  call assert_equal(2, len(g:Xenum_values))
+  call assert_true(g:Xenum_values[0] is g:Xenum_red)
+  unlet g:Xenum_red g:Xenum_values
+endfunc
+
 func Test_lua_list_table_insert_remove()
   if !s:lua_53_or_later
     throw 'Skipped: Lua version < 5.3'
@@ -1349,8 +1373,23 @@ endfunc
 " Test for a crash when a Lua funcref is invoked with parameters from Vim
 func Test_lua_funcref_with_params()
   let Lua_funcref = luaeval('function(d) local s = "in Lua callback" end')
-  call Lua_funcref({'a' : 'b'})
-  call assert_true(v:true)
+  call assert_equal(v:null, Lua_funcref({'a' : 'b'}))
 endfunc
+
+" Test for calling a Vim9 generic function from Lua in Vim9 script
+def Test_lua_generic_function()
+  var lines =<< trim END
+    vim9script
+    def g:LuaGen<T>(x: T): T
+      return x
+    enddef
+  END
+  writefile(lines, 'XluaGeneric.vim', 'D')
+  source XluaGeneric.vim
+  assert_equal(5, luaeval('vim.funcref("g:LuaGen<number>")(5)'))
+  assert_equal('a', luaeval('vim.call("g:LuaGen<string>", "a")'))
+  assert_equal(7, luaeval('vim.eval("g:LuaGen<number>(7)")'))
+  delfunction g:LuaGen
+enddef
 
 " vim: shiftwidth=2 sts=2 expandtab

@@ -3830,8 +3830,15 @@ find_ex_command(
 
 	    if (vim9 && *p == '<')
 	    {
+		char_u *cmdp = eap->cmd;
+
+		// "s<foo<bar<" is an Ex command
+		if (ASCII_ISLOWER(*cmdp))
+		    while (ASCII_ISALNUM(*cmdp))
+			++cmdp;
+
 		// generic function type args
-		if (skip_generic_func_type_args(&p) == FAIL)
+		if (cmdp != p && skip_generic_func_type_args(&p) == FAIL)
 		{
 		    eap->cmdidx = CMD_SIZE;
 		    return p;
@@ -8875,6 +8882,11 @@ ex_copymove(exarg_T *eap)
 	return;
     }
     get_flags(eap);
+    if (*eap->arg)
+    {
+	semsg(_(e_trailing_characters_str), eap->arg);
+	return;
+    }
 
     /*
      * move or copy lines from 'eap->line1'-'eap->line2' to below line 'n'
