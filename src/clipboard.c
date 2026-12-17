@@ -2945,6 +2945,10 @@ clip_wl_lose_selection(Clipboard_T *cbd)
 
     vwl_data_source_destroy(sel->source);
     sel->source = NULL;
+
+    // Always flush the display. This is because suspending Vim does
+    // not flush the display.
+    (void)vwl_connection_flush(wayland_ct);
 }
 
 /*
