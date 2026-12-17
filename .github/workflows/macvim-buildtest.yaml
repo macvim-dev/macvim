@@ -23,6 +23,8 @@ on:
         type: boolean
       vimtags:
         type: boolean
+      codestyle:
+        type: boolean
       check-xcodeproj-compat:
         type: boolean
 
@@ -377,6 +379,11 @@ jobs:
           # Confirm that we can build the help tags, and they match what's in source.
           make -C runtime/doc vimtags VIMEXE=../../${VIM_BIN}
           git diff --exit-code -- runtime/doc/tags
+
+      - name: Check Vim Source Code style
+        if: inputs.codestyle
+        run: |
+          make -C src/testdir codestyle
 
       - name: Check Xcode project compatibility version
         if: inputs['check-xcodeproj-compat']

@@ -38,7 +38,7 @@ jobs:
           - os: macos-15
             xcode: '16.4'
             testgui: true
-            extra: [vimtags, check-xcodeproj-compat]
+            extra: [vimtags, codestyle, check-xcodeproj-compat]
 
           - os: macos-15
             xcode: '16.4'
@@ -57,4 +57,5 @@ jobs:
       publish_postfix: ${{ matrix.publish_postfix }}
       optimized: ${{ matrix.optimized && true || false }}
       vimtags: ${{ contains(matrix.extra, 'vimtags') }}
+      codestyle: ${{ contains(matrix.extra, 'codestyle') }}
       check-xcodeproj-compat: ${{ contains(matrix.extra, 'check-xcodeproj-compat') }}

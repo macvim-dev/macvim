@@ -2798,12 +2798,12 @@ v:os_appearance The current OS appearance mode.  Useful if you want to change
 		is not set to "Automatic", then this value will reflect that
 		setting instead.
 			value   description ~
- 			0       Light Mode (always 0 on unsupported platforms)
- 			1       Dark Mode
- 			2       High-Contrast Light Mode
- 			3       High-Contrast Dark Mode
+			0       Light Mode (always 0 on unsupported platforms)
+			1       Dark Mode
+			2       High-Contrast Light Mode
+			3       High-Contrast Dark Mode
 
- 		{only in MacVim GUI}
+		{only in MacVim GUI}
 
 					*v:prevcount* *prevcount-variable*
 v:prevcount	The count given for the last but one Normal mode command.
