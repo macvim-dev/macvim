@@ -81,6 +81,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) NSSize drawRectOffset; ///< A render offset to apply to the draw rects. This is currently only used in specific situations when rendering is blocked.
 
 - (instancetype)initWithFrame:(NSRect)frame;
+- (void)updateImage:(NSDictionary *)attrs;
+- (void)updateImagePlacement:(NSDictionary *)attrs;
 
 //
 // NSFontChanging methods
