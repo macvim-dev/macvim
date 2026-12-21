@@ -974,6 +974,10 @@ apply_general_options(win_T *wp, dict_T *dict)
 	    // update_screen() is not called), the image is not cleared.
 	    image_placement_mark_free(wp->w_popup_imagep);
 	wp->w_popup_imagep = place;
+	// Replacing an image can leave both popup size and style unchanged.
+	// Schedule a redraw just as image_update() does for in-place updates.
+	if (cur_img != NULL)
+	    redraw_all_later(UPD_VALID);
 
 	image_get_cell_dimensions(img, &cw, &ch);
 

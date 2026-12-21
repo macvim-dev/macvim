@@ -128,6 +128,10 @@ static void redraw_region(pixman_region32_t *region, bool now, bool restore);
 init_image_state(void)
 {
     (void)update_image_backend();
+    // With no backend at startup (e.g. legacy MacVim), the backend did
+    // not change and update_image_backend() left v:imagebackend unset.
+    if (image_backend == IMAGE_BACKEND_NONE)
+	set_vim_var_string(VV_IMAGEBACKEND, (char_u *)"none", -1);
 }
 
     void
@@ -1311,7 +1315,11 @@ update_image_backend(void)
 
 #ifdef FEAT_IMAGE_GUI
     if (gui.in_use)
+# ifdef FEAT_GUI_MACVIM
+	new = gui_macvim_has_coretext() ? IMAGE_BACKEND_GUI : IMAGE_BACKEND_NONE;
+# else
 	new = IMAGE_BACKEND_GUI;
+# endif
 #endif
 
     if (image_backend == new)

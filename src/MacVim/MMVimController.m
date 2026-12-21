@@ -730,6 +730,15 @@ static BOOL isUnsafeMessage(int msgid);
     }
 }
 
+// Vim uses these metrics for getcellpixels() and for clipping popup images.
+// Font and spacing changes both affect the grid. Updates are asynchronous.
+- (void)sendCellSize
+{
+    NSSize size = windowController.vimView.textView.cellSize;
+    [self sendMessage:UpdateCellSizeMsgID
+                 data:[NSData dataWithBytes:&size length:sizeof(size)]];
+}
+
 - (void)handleMessage:(int)msgid data:(NSData *)data
 {
     switch (msgid) {
@@ -738,6 +747,19 @@ static BOOL isUnsafeMessage(int msgid);
             [windowController openWindow];
             if (!isPreloading) {
                 [windowController presentWindow:nil];
+            }
+        }
+        break;
+        case SetImageMsgID:
+        case SetImagePlacementMsgID:
+        {
+            id view = [[windowController vimView] textView];
+            if ([view isKindOfClass:[MMCoreTextView class]]) {
+                NSDictionary *attrs = [NSDictionary dictionaryWithData:data];
+                if (msgid == SetImageMsgID)
+                    [view updateImage:attrs];
+                else
+                    [view updateImagePlacement:attrs];
             }
         }
         break;
@@ -1013,12 +1035,7 @@ static BOOL isUnsafeMessage(int msgid);
 
             [windowController setFont:font];
 
-            // Notify Vim of updated cell size for getcellpixels(). Note that
-            // this is asynchronous, which means getcellpixels() will not be
-            // immediately reflected after setting guifont.
-            NSSize cellsize = windowController.vimView.textView.cellSize;
-            [self sendMessage:UpdateCellSizeMsgID
-                         data:[NSData dataWithBytes:&cellsize length:sizeof(cellsize)]];
+            [self sendCellSize];
 
             [name release];
         }
@@ -1111,6 +1128,7 @@ static BOOL isUnsafeMessage(int msgid);
             int linespace = *((int*)bytes);
 
             [windowController adjustLinespace:linespace];
+            [self sendCellSize];
         }
         break;
         case AdjustColumnspaceMsgID:
@@ -1119,6 +1137,7 @@ static BOOL isUnsafeMessage(int msgid);
             int columnspace = *((int*)bytes);
 
             [windowController adjustColumnspace:columnspace];
+            [self sendCellSize];
         }
         break;
         case ActivateMsgID:

@@ -1,4 +1,4 @@
-*popup.txt*	For Vim version 9.2.  Last change: 2026 Dec 15
+*popup.txt*	For Vim version 9.2.  Last change: 2026 Dec 20
 
 
 		  VIM REFERENCE MANUAL	  by Bram Moolenaar
@@ -1196,7 +1196,8 @@ protocol to use is chosen using the 'imageprotocol' option:
 	    protocol to use in the terminal if it is available, as it is much
 	    more performant than sixel.
 
-When using the GUI, the GTK4, GTK3, and Win32 versions of Vim are supported.
+GUI image rendering is supported in GTK4, GTK3, Win32 and MacVim with the
+Core Text renderer.  MacVim displays one image pixel per logical point.
 
 To see what image backend is currently being used, use the |v:imagebackend|
 variable.

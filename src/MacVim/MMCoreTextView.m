@@ -222,6 +222,8 @@ static void grid_free(Grid *grid) {
 
 @implementation MMCoreTextView {
     Grid grid;
+    NSMutableDictionary<NSNumber *, id> *images; // CGImageRef keyed by image ID
+    NSMutableDictionary<NSNumber *, NSDictionary *> *imagePlacements;
     NSMutableSet<NSString *> *characterStrings; ///< Storage for characters in the grid
 
     NSMutableDictionary<NSNumber *, NSFont *> *fontVariants; ///< Cache for fonts used for each variant (e.g. italic)
@@ -256,6 +258,8 @@ static void grid_free(Grid *grid) {
 
     [self setFont:[NSFont userFixedPitchFontOfSize:0]];
     characterStrings = [[NSMutableSet alloc] init];
+    images = [[NSMutableDictionary alloc] init];
+    imagePlacements = [[NSMutableDictionary alloc] init];
 
     fontVariants = [[NSMutableDictionary alloc] init];
     characterLines = [[NSMutableDictionary alloc] init];
@@ -281,6 +285,8 @@ static void grid_free(Grid *grid) {
     [fontWide release];  fontWide = nil;
     [defaultBackgroundColor release];  defaultBackgroundColor = nil;
     [defaultForegroundColor release];  defaultForegroundColor = nil;
+    [images release];
+    [imagePlacements release];
     [characterStrings release];  characterStrings = nil;
     [fontVariants release];  fontVariants = nil;
     [characterLines release];  characterLines = nil;
@@ -773,6 +779,101 @@ static void grid_free(Grid *grid) {
     [self setNeedsDisplayInRect:[self rectForRow:row column:0 numRows:row2-row+1 numColumns:maxColumns]];
 }
 
+// Image and placement lifetimes are independent. Several popups can use
+// the same pixels, and moving a popup only changes its visible regions.
+- (void)updateImage:(NSDictionary *)attrs
+{
+    NSNumber *key = attrs[@"image"];
+    NSData *pixels = attrs[@"pixels"];
+    if (!key)
+        return;
+    if (!pixels) {
+        [images removeObjectForKey:key];
+        return;
+    }
+
+    NSInteger width = [attrs[@"width"] intValue];
+    NSInteger height = [attrs[@"height"] intValue];
+    NSInteger channels = [attrs[@"channels"] intValue];
+    if (width <= 0 || height <= 0 || (channels != 3 && channels != 4)
+            || (uint64_t)width * height * channels != pixels.length)
+        return;
+
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData((CFDataRef)pixels);
+    if (!provider)
+        return;
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    if (!space) {
+        CGDataProviderRelease(provider);
+        return;
+    }
+    // Vim supplies RGB or straight (non-premultiplied) RGBA.
+    CGImageRef image = CGImageCreate(width, height, 8, channels * 8,
+            width * channels, space,
+            channels == 4 ? kCGImageAlphaLast : kCGImageAlphaNone,
+            provider, NULL, false, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    CGColorSpaceRelease(space);
+    if (image) {
+        images[key] = (id)image;
+        CGImageRelease(image);
+    }
+}
+
+// Vim measures cells in points on MacVim. Keep positions in row/column
+// coordinates until drawing, including when AppKit changes the view size.
+- (NSRect)imageRectForRegion:(NSDictionary *)region
+{
+    NSRect cell = [self rectForRow:[region[@"row"] intValue]
+                            column:[region[@"col"] intValue] numRows:1 numColumns:1];
+    CGFloat height = [region[@"h"] intValue];
+    return NSMakeRect(NSMinX(cell), NSMaxY(cell) - height,
+                      [region[@"w"] intValue], height);
+}
+
+- (void)updateImagePlacement:(NSDictionary *)attrs
+{
+    NSNumber *key = attrs[@"placement"];
+    if (!key)
+        return;
+
+    for (NSDictionary *region in imagePlacements[key][@"regions"])
+        [self setNeedsDisplayInRect:[self imageRectForRegion:region]];
+    if ([attrs[@"regions"] count] == 0) {
+        [imagePlacements removeObjectForKey:key];
+        return;
+    }
+    imagePlacements[key] = attrs;
+    for (NSDictionary *region in attrs[@"regions"])
+        [self setNeedsDisplayInRect:[self imageRectForRegion:region]];
+}
+
+- (void)drawImagesInContext:(CGContextRef)ctx
+{
+    // Vim has already removed occluded cells from each placement.
+    for (NSNumber *key in imagePlacements) {
+        NSDictionary *placement = imagePlacements[key];
+        CGImageRef image = (CGImageRef)images[placement[@"image"]];
+        if (!image)
+            continue;
+        for (NSDictionary *region in placement[@"regions"]) {
+            NSRect clip = [self imageRectForRegion:region];
+            if (![self needsToDrawRect:clip])
+                continue;
+            // Source offsets are from the top left, AppKit draws bottom up.
+            CGFloat height = CGImageGetHeight(image);
+            CGRect dest = CGRectMake(NSMinX(clip) - [region[@"x"] intValue],
+                    NSMaxY(clip) + [region[@"y"] intValue] - height,
+                    CGImageGetWidth(image), height);
+            CGContextSaveGState(ctx);
+            CGContextSetBlendMode(ctx, kCGBlendModeNormal);
+            CGContextClipToRect(ctx, clip);
+            CGContextDrawImage(ctx, dest, image);
+            CGContextRestoreGState(ctx);
+        }
+    }
+}
+
 - (void)drawRect:(NSRect)rect
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -1244,6 +1345,9 @@ static void grid_free(Grid *grid) {
     // be drawn on top of them. Also see redrawExpandRows which handles making such tall characters
     // redraw/clip correctly.
     drawAllRows(drawTextFunc);
+
+    // 3. Composite visible image regions over the popup contents.
+    [self drawImagesInContext:ctx];
 
     if (thinStrokes) {
         CGContextSetFontSmoothingStyle(ctx, originalSmoothingStyle);

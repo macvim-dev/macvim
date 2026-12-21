@@ -19,7 +19,7 @@
 #import <Foundation/Foundation.h>
 
 
-static int use_graphical_sign = 0;
+static int use_coretext = 0;
 
 static BOOL is_macos_high_sierra_or_later = NO;
 
@@ -197,9 +197,8 @@ gui_macvim_after_fork_init(void)
     if (keyValid) {
         ASLogInfo(@"Use renderer=%ld", val);
 
-        // For now only the Core Text renderer knows how to render graphical
-        // signs.
-        use_graphical_sign = (val == MMRendererCoreText);
+        // Only the Core Text renderer supports graphical signs and images.
+        use_coretext = (val == MMRendererCoreText);
     }
 
     // Check to use the Find Pasteboard.
@@ -2638,7 +2637,7 @@ gui_mch_drawsign(int row, int col, int typenr)
     void *
 gui_mch_register_sign(char_u *signfile)
 {
-    if (!use_graphical_sign)
+    if (!use_coretext)
         return NULL;
 
     NSString *imgName = [NSString stringWithVimString:signfile];
@@ -2669,7 +2668,100 @@ gui_mch_destroy_sign(void *sign)
 
 #endif // FEAT_SIGN_ICONS
 
+#ifdef FEAT_IMAGE_GUI
+    int
+gui_macvim_has_coretext(void)
+{
+    return use_coretext;
+}
 
+// The text draw buffer can be discarded on clearAll.  Queue image lifetime
+// messages separately so that a redraw never loses a cached image or removal.
+// Vim calls uninit/init when replacing pixels, even for the same image ID.
+    int
+image_gui_init(image_T *img)
+{
+    img->backend_data = NULL;
+    return OK;
+}
+
+// Upload only on first use, once per version even with several placements.
+    static void
+queue_image_pixels(image_T *img)
+{
+    static unsigned long long nextImage;
+    NSNumber *key = [[NSNumber alloc] initWithUnsignedLongLong:++nextImage];
+    img->backend_data = key;
+    // queueMessage:properties: serializes the pixels before returning.
+    NSData *pixels = [NSData dataWithBytesNoCopy:img->data
+                            length:(size_t)img->width * img->height * img->fmt
+                            freeWhenDone:NO];
+    [[MMBackend sharedInstance] queueMessage:SetImageMsgID
+            properties:@{@"image": key, @"pixels": pixels,
+                         @"width": @(img->width), @"height": @(img->height),
+                         @"channels": @(img->fmt)}];
+}
+
+    void
+image_gui_uninit(image_T *img)
+{
+    NSNumber *key = img->backend_data;
+    if (key) {
+        [[MMBackend sharedInstance] queueMessage:SetImageMsgID
+                properties:@{@"image": key}];
+        [key release];
+        img->backend_data = NULL;
+    }
+}
+
+    int
+image_placement_gui_init(image_placement_T *place)
+{
+    place->backend_data = [[NSNumber alloc] initWithUnsignedInt:place->id];
+    return OK;
+}
+
+    void
+image_placement_gui_uninit(image_placement_T *place)
+{
+    [(NSNumber *)place->backend_data release];
+    place->backend_data = NULL;
+}
+
+    void
+image_placement_gui_clear(image_placement_T *place)
+{
+    if (place->backend_data)
+        [[MMBackend sharedInstance] queueMessage:SetImagePlacementMsgID
+                properties:@{@"placement": (NSNumber *)place->backend_data}];
+}
+
+    void
+image_placement_gui_draw(image_placement_T *place)
+{
+    int count;
+    pixman_box32_t *rects = pixman_region32_rectangles(&place->visible, &count);
+    NSMutableArray *regions = [NSMutableArray arrayWithCapacity:count];
+    for (int i = 0; i < count; ++i) {
+        int row, col, x, y, w, h;
+        image_placement_subrect(place, rects[i], &row, &col, &x, &y, &w, &h, false);
+        if (w > 0 && h > 0)
+            [regions addObject:@{@"row": @(row), @"col": @(col),
+                                 @"x": @(x), @"y": @(y), @"w": @(w), @"h": @(h)}];
+    }
+    if (regions.count == 0) {
+        image_placement_gui_clear(place);
+        return;
+    }
+    if (!place->img->backend_data)
+        queue_image_pixels(place->img);
+
+    [[MMBackend sharedInstance] queueMessage:SetImagePlacementMsgID
+            properties:@{@"placement": (NSNumber *)place->backend_data,
+                         @"image": (NSNumber *)place->img->backend_data,
+                         @"regions": regions}];
+}
+#endif // FEAT_IMAGE_GUI
 
 // -- Balloon Eval Support ---------------------------------------------------
 

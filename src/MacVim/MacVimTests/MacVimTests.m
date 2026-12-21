@@ -16,6 +16,7 @@
 #import "MMAppController.h"
 #import "MMApplication.h"
 #import "MMFullScreenWindow.h"
+#import "MMCoreTextView.h"
 #import "MMWindow.h"
 #import "MMTabline.h"
 #import "MMTextView.h"
@@ -609,6 +610,94 @@ do { \
     ASSERT_NUM_CMDLINES(1);
 
 #undef ASSERT_NUM_CMDLINES
+}
+
+/// Exercise the real Vim process, message queue and Core Text drawing pass.
+- (void)testCoreTextPopupImages {
+    [self createTestVimWindow];
+    MMVimController *vim = MMAppController.sharedInstance.keyVimController;
+    if (![[vim evaluateVimExpression:@"has('image_popup')"] isEqual:@"1"]) {
+        // A build without Pixman should still support text popups.
+        XCTAssertEqualObjects([vim evaluateVimExpression:@"has('image')"], @"0");
+        [vim addVimInput:@":let win = popup_create('hello', #{line:2, col:2})\n"];
+        [self waitForVimProcess];
+        XCTAssertEqualObjects([vim evaluateVimExpression:@"popup_getpos(win).visible"], @"1");
+        return;
+    }
+    XCTAssertEqualObjects([vim evaluateVimExpression:@"v:imagebackend"], @"gui");
+    MMCoreTextView *view = (id)vim.windowController.vimView.textView;
+    XCTAssertTrue([view isKindOfClass:[MMCoreTextView class]]);
+
+    void (^run)(NSString *) = ^(NSString *cmd) {
+        [vim addVimInput:[NSString stringWithFormat:@":%@\n", cmd]];
+        [self waitForVimProcess];
+    };
+    NSColor *(^sample)(int, int) = ^NSColor *(int col, int offset) {
+        NSRect cell = [view rectForRow:1 column:col numRows:1 numColumns:1];
+        NSRect rect = NSMakeRect(NSMinX(cell) + 2, NSMaxY(cell) - offset, 1, 1);
+        NSBitmapImageRep *bitmap = [view bitmapImageRepForCachingDisplayInRect:rect];
+        [view cacheDisplayInRect:rect toBitmapImageRep:bitmap];
+        return [[bitmap colorAtX:0 y:0] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    };
+
+    // AppKit color manages the bitmap using the display profile. Compare
+    // channel differences, not exact RGB values. Use neutral backgrounds.
+    CGFloat (^redMinusBlue)(int, int) = ^CGFloat(int col, int offset) {
+        NSColor *color = sample(col, offset);
+        XCTAssertNotNil(color);
+        return color.redComponent - color.blueComponent;
+    };
+    run(@"highlight Normal guibg=#ffffff");
+    run(@"highlight Pmenu guibg=#ffffff");
+    run(@"let pixels = list2blob(repeat([255,0,0],2048) + repeat([0,0,255],2048))");
+    run(@"let win = popup_create('', #{line:2, col:2, image:#{data:pixels, width:64, height:64}})");
+    XCTAssertGreaterThan(redMinusBlue(1, 4), 0.6);
+    XCTAssertLessThan(redMinusBlue(1, 52), -0.6);
+
+    // Changes to the font or spacing must keep the GUI grid and Vim in sync.
+    for (NSString *options in @[@"guifont=Menlo:h18", @"guifont=Menlo:h11",
+                                @"linespace=4 columnspace=3", @"linespace=0 columnspace=0"]) {
+        run([@"set " stringByAppendingString:options]);
+        [self waitForVimProcess];
+        NSString *expected = [NSString stringWithFormat:@"[%d, %d]",
+                (int)round(view.cellSize.width), (int)round(view.cellSize.height)];
+        XCTAssertEqualObjects([vim evaluateVimExpression:@"string(getcellpixels())"], expected);
+        XCTAssertGreaterThan(redMinusBlue(1, 4), 0.6);
+        XCTAssertLessThan(redMinusBlue(1, 52), -0.6);
+    }
+
+    run(@"let cover = popup_create(' ', #{line:2, col:2, zindex:200})");
+    XCTAssertEqualWithAccuracy(redMinusBlue(1, 4), 0, 0.1);
+    XCTAssertGreaterThan(redMinusBlue(2, 4), 0.6);
+    run(@"call popup_close(cover)");
+    XCTAssertGreaterThan(redMinusBlue(1, 4), 0.6);
+
+    run(@"call popup_move(win, #{col:20})");
+    XCTAssertEqualWithAccuracy(redMinusBlue(1, 4), 0, 0.1);
+    XCTAssertGreaterThan(redMinusBlue(19, 4), 0.6);
+
+    // Replace opaque RGB with transparent RGBA and then update in place.
+    run(@"let rgba = #{width:64, height:64, data:list2blob(repeat([255,0,0,0],4096))}");
+    run(@"call popup_setoptions(win, #{image:rgba})");
+    XCTAssertEqualWithAccuracy(redMinusBlue(19, 4), 0, 0.1);
+    XCTAssertGreaterThan(sample(19, 4).alphaComponent, 0.95);
+    run(@"let rgba.data = list2blob(repeat([0,0,255,255],4096))");
+    run(@"call popup_setoptions(win, #{image:rgba})");
+    XCTAssertLessThan(redMinusBlue(19, 4), -0.6);
+    run(@"call popup_close(win)");
+    XCTAssertEqualWithAccuracy(redMinusBlue(19, 4), 0, 0.1);
+
+    // Closing one placement must leave the shared image available.
+    run(@"let img = image_add(#{data:pixels, width:64, height:64})");
+    run(@"let first = popup_create('', #{line:2, col:2, image:#{id:img}})");
+    run(@"let second = popup_create('', #{line:2, col:20, image:#{id:img}})");
+    run(@"call popup_close(first)");
+    run(@"redraw!");
+    XCTAssertEqualWithAccuracy(redMinusBlue(1, 4), 0, 0.1);
+    XCTAssertGreaterThan(redMinusBlue(19, 4), 0.6);
+    run(@"call popup_close(second)");
+    run(@"call image_discard(img)");
+    XCTAssertEqualWithAccuracy(redMinusBlue(19, 4), 0, 0.1);
 }
 
 /// Test that using "-monospace-" for system default monospace font works.
