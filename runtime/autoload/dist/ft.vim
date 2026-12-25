@@ -3,7 +3,7 @@ vim9script
 # Vim functions for file type detection
 #
 # Maintainer:		The Vim Project <https://github.com/vim/vim>
-# Last Change:		2026 Nov 17
+# Last Change:		2026 Dec 20
 # Former Maintainer:	Bram Moolenaar <Bram@vim.org>
 
 # These functions are moved here from runtime/filetype.vim to make startup
@@ -547,24 +547,27 @@ enddef
 # Recursively searches for Hare source files within a directory, up to a given
 # depth.
 def IsHareModule(dir: string, depth: number): bool
-  if depth < 1
+  if depth < 1 || !isdirectory(dir)
     return false
-  elseif depth == 1
-    return !glob(dir .. '/*.ha')->empty()
   endif
 
-  # Check all files in the directory before recursing into subdirectories.
-  const items = glob(dir .. '/*', true, true)
-    ->sort((a, b) => isdirectory(a) - isdirectory(b))
+  # Use readdir() instead of glob(), the directory name may contain
+  # backticks that may cause code execution
+  const items = readdir(dir, (n) => n !~ '^\.')
+
   for n in items
-    if isdirectory(n)
-      if IsHareModule(n, depth - 1)
-        return true
-      endif
-    elseif n =~ '\.ha$'
+    if n =~ '\.ha$' && (depth == 1 || !isdirectory(dir .. '/' .. n))
       return true
     endif
   endfor
+
+  if depth > 1
+    for n in items
+      if isdirectory(dir .. '/' .. n) && IsHareModule(dir .. '/' .. n, depth - 1)
+        return true
+      endif
+    endfor
+  endif
 
   return false
 enddef
@@ -572,7 +575,7 @@ enddef
 # Determines whether a README file is inside a Hare module and should receive
 # the 'haredoc' filetype.
 export def FTharedoc()
-  if IsHareModule('<afile>:h', get(g:, 'filetype_haredoc', 1))
+  if IsHareModule(expand('<afile>:h'), get(g:, 'filetype_haredoc', 1))
     setf haredoc
   endif
 enddef
@@ -2378,6 +2381,8 @@ const ft_from_ext = {
   # Jupyter Notebook and jupyterlab config is also json
   "ipynb": "json",
   "jupyterlab-settings": "json",
+  # Static Analysis Results Interchange Format
+  "sarif": "json",
   # Sublime config
   "sublime-project": "json",
   "sublime-settings": "json",
@@ -2767,6 +2772,8 @@ const ft_from_ext = {
   "pyx+": "pyrex",
   "pxd": "pyrex",
   "pxi": "pyrex",
+  # FreeCAD macro file
+  "FCMacro": "python",
   # QL
   "ql": "ql",
   "qll": "ql",

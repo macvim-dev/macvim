@@ -1004,6 +1004,42 @@ list_assign_range(
     return OK;
 }
 
+// Lists that contain the List being checked by list_contains_itself().
+typedef struct flatten_stack_S flatten_stack_T;
+struct flatten_stack_S
+{
+    list_T	    *fs_list;
+    flatten_stack_T *fs_prev;
+};
+
+/*
+ * Return true if "l", or a List in it at any depth, contains one of the Lists
+ * it is in.  "stack" has the Lists that contain "l".
+ */
+    static bool
+list_contains_itself(list_T *l, flatten_stack_T *stack)
+{
+    flatten_stack_T entry;
+    flatten_stack_T *s;
+    listitem_T	    *li;
+
+    for (s = stack; s != NULL; s = s->fs_prev)
+	if (s->fs_list == l)
+	    return true;
+
+    // A List from range() only has Numbers.
+    if (l->lv_first == &range_list_item)
+	return false;
+
+    entry.fs_list = l;
+    entry.fs_prev = stack;
+    FOR_ALL_LIST_ITEMS(l, li)
+	if (li->li_tv.v_type == VAR_LIST && li->li_tv.vval.v_list != NULL
+		&& list_contains_itself(li->li_tv.vval.v_list, &entry))
+	    return true;
+    return false;
+}
+
 /*
  * Flatten up to "maxitems" in "list", starting at "first" to depth "maxdepth".
  * When "first" is NULL use the first item.
@@ -1093,6 +1129,15 @@ flatten_common(typval_T *argvars, typval_T *rettv, int make_copy)
     }
 
     l = argvars[0].vval.v_list;
+
+    // Without {maxdepth} a List that contains itself would never be done.
+    if (l != NULL && argvars[1].v_type == VAR_UNKNOWN
+					      && list_contains_itself(l, NULL))
+    {
+	emsg(_(e_cannot_flatten_list_that_contains_itself));
+	return;
+    }
+
     if (l == NULL)
     {
 	rettv->v_type = VAR_LIST;
@@ -2019,7 +2064,14 @@ f_tuple2list(typval_T *argvars, typval_T *rettv)
 
     l = rettv->vval.v_list;
     for (int i = 0; i < tuple_len(tuple); i++)
-	list_append_tv(l, TUPLE_ITEM(tuple, i));
+	if (list_append_tv(l, TUPLE_ITEM(tuple, i)) == FAIL)
+	{
+	    // out of memory
+	    clear_tv(rettv);
+	    rettv->v_type = VAR_NUMBER;
+	    rettv->vval.v_number = 0;
+	    return;
+	}
 }
 
 /*
@@ -3196,7 +3248,9 @@ list_extend_func(
 	if (type != NULL && check_typval_arg_type(
 		    type, &argvars[1], func_name, 2) == FAIL)
 	    goto cleanup;
-	list_extend(l1, l2, item);
+	// Only fails when out of memory, the type was checked above.
+	if (list_extend(l1, l2, item) == FAIL)
+	    goto cleanup;
 
 theend:
 	if (is_new)
@@ -3306,11 +3360,8 @@ list_insert_func(typval_T *argvars, typval_T *rettv)
 	    l = NULL;
 	}
     }
-    if (l != NULL)
-    {
-	(void)list_insert_tv(l, &argvars[1], item);
+    if (l != NULL && list_insert_tv(l, &argvars[1], item) == OK)
 	copy_tv(&argvars[0], rettv);
-    }
 }
 
 /*

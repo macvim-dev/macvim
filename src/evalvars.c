@@ -1353,7 +1353,11 @@ ex_let_vars(
 		// list
 		while (item != NULL)
 		{
-		    list_append_tv(l, &item->li_tv);
+		    if (list_append_tv(l, &item->li_tv) == FAIL)
+		    {
+			list_free(l);
+			goto theend;
+		    }
 		    item = item->li_next;
 		}
 
@@ -5406,6 +5410,12 @@ set_callback(callback_T *dest, callback_T *src)
     {
 	dest->cb_name = vim_strsave(src->cb_name);
 	dest->cb_free_name = TRUE;
+	if (dest->cb_name == NULL)
+	{
+	    // out of memory: release the reference to the function
+	    func_unref(src->cb_name);
+	    dest->cb_free_name = FALSE;
+	}
     }
     *src = (callback_T){0};
 }

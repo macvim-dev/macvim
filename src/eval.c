@@ -84,7 +84,10 @@ num_modulus(varnumber_T n1, varnumber_T n2, int *failed)
 	if (failed != NULL)
 	    *failed = TRUE;
     }
-    return (n2 == 0) ? 0 : (n1 % n2);
+    // VARNUM_MIN % -1 would cause an FPE, the result is always zero
+    if (n2 == 0 || n2 == -1)
+	return 0;
+    return n1 % n2;
 }
 
 /*
@@ -546,16 +549,18 @@ skip_expr_concatenate(
     int		evaluate = evalarg == NULL
 			       ? FALSE : (evalarg->eval_flags & EVAL_EVALUATE);
 
+    *start = *arg;
+    *end = *arg;
     if (vim9script && evaluate
 	       && (evalarg->eval_cookie != NULL || evalarg->eval_cctx != NULL))
     {
 	ga_init2(gap, sizeof(char_u *), 10);
 	// leave room for "start"
-	if (ga_grow(gap, 1) == OK)
-	    ++gap->ga_len;
+	if (ga_grow(gap, 1) == FAIL)
+	    return FAIL;
+	++gap->ga_len;
 	ga_init2(freegap, sizeof(char_u *), 10);
     }
-    *start = *arg;
 
     // Don't evaluate the expression.
     if (evalarg != NULL)
@@ -2688,10 +2693,11 @@ tv_op_list(typval_T *tv1, typval_T *tv2, char_u *op)
     }
     // Check the type of all the items first, the List must not be changed
     // when one of them has the wrong type.  The error has been given then.
-    else if (tv1->vval.v_list->lv_type == NULL
-	    || check_typval_arg_type(tv1->vval.v_list->lv_type, tv2,
+    else if ((tv1->vval.v_list->lv_type == NULL
+		|| check_typval_arg_type(tv1->vval.v_list->lv_type, tv2,
 							      NULL, 0) == OK)
-	list_extend(tv1->vval.v_list, tv2->vval.v_list, NULL);
+	    && list_extend(tv1->vval.v_list, tv2->vval.v_list, NULL) == FAIL)
+	return FAIL;
 
     return OK;
 }
@@ -5597,9 +5603,10 @@ eval9(
     }
 
     // Limit recursion to 1000 levels.  At least at 10000 we run out of stack
-    // and crash.  With MSVC the stack is smaller.
+    // and crash.  On MS-Windows the stack is smaller (1 Mbyte with MSVC,
+    // 2 Mbyte with MinGW).
     if (recurse ==
-#ifdef _MSC_VER
+#ifdef MSWIN
 		    300
 #else
 		    1000
